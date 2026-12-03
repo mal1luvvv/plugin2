@@ -1,0 +1,35 @@
+name: Build VST3 (Windows)
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -B build -A x64
+
+      - name: Build and test DSP core
+        run: |
+          cmake --build build --config Release --target core_tests
+          ctest --test-dir build -C Release --output-on-failure
+
+      - name: Build plugin
+        run: cmake --build build --config Release --target BeatSampler_VST3
+
+      - name: Collect
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          $vst = Get-ChildItem build -Recurse -Directory -Filter BeatSampler.vst3 | Select-Object -First 1
+          if (-not $vst) { throw "BeatSampler.vst3 not found" }
+          Copy-Item -Recurse $vst.FullName out/
+          Invoke-WebRequest https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe -OutFile out/yt-dlp.exe
+          Get-ChildItem out -Recurse | Select-Object FullName
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BeatSampler-VST3-Windows
+          path: out
