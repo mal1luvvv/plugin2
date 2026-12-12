@@ -21,11 +21,14 @@ class WaveformView : public juce::Component
 public:
     explicit WaveformView (BeatSamplerProcessor& p) : proc (p) {}
     void paint (juce::Graphics& g) override;
-    void setPlayhead (float f) { if (f != head) { head = f; repaint(); } }
+    void setPlayhead (float);
+    void invalidateWaveform() { background = {}; repaint(); }
     void mouseDown (const juce::MouseEvent& e) override;
     void mouseDrag (const juce::MouseEvent& e) override;
-    void mouseDoubleClick (const juce::MouseEvent&) override { proc.setSelection (-1.f, -1.f); repaint(); }
+    void mouseDoubleClick (const juce::MouseEvent&) override { proc.setSelection (-1.f, -1.f); invalidateWaveform(); }
 private:
+    void paintBackground (juce::Graphics&);
+    juce::Image background;
     BeatSamplerProcessor& proc; float head = -1.f, anchor = 0.f;
 };
 

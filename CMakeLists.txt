@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(BeatSampler VERSION 0.2.0)
+project(BeatSampler VERSION 0.2.1)
 
 include(FetchContent)
 FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 7.0.12 GIT_SHALLOW TRUE)
@@ -22,18 +22,23 @@ juce_add_plugin(BeatSampler
     COPY_PLUGIN_AFTER_BUILD FALSE
     PRODUCT_NAME "BeatSampler")
 
-juce_generate_juce_header(BeatSampler)
+function(configure_sampler target)
+    juce_generate_juce_header(${target})
+    target_sources(${target} PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+    target_compile_features(${target} PRIVATE cxx_std_17)
+    target_compile_definitions(${target} PUBLIC
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_USE_MP3AUDIOFORMAT=1
+        JUCE_VST3_CAN_REPLACE_VST2=0)
+    target_link_libraries(${target} PRIVATE
+        juce::juce_audio_utils
+        PUBLIC juce::juce_recommended_config_flags)
+endfunction()
 
-target_sources(BeatSampler PRIVATE
-    Source/PluginProcessor.cpp
-    Source/PluginEditor.cpp)
+configure_sampler(BeatSampler)
 
-target_compile_definitions(BeatSampler PUBLIC
-    JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
-    JUCE_USE_MP3AUDIOFORMAT=1
-    JUCE_VST3_CAN_REPLACE_VST2=0)
-
-target_link_libraries(BeatSampler PRIVATE
-    juce::juce_audio_utils
-    PUBLIC juce::juce_recommended_config_flags)
+juce_add_console_app(playback_tests PRODUCT_NAME "BeatSampler playback tests")
+configure_sampler(playback_tests)
+target_sources(playback_tests PRIVATE tests/playback_tests.cpp)
+add_test(NAME playback_tests COMMAND playback_tests)

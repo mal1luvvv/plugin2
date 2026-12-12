@@ -5,6 +5,7 @@
 #include <cmath>
 #include <algorithm>
 #include <cstddef>
+#include <functional>
 
 namespace core
 {
@@ -175,8 +176,10 @@ namespace core
     // ---------------------------------------------------------------- pitch shift keeping duration
     // WSOLA time-stretch by r = 2^(semis/12), then resample by r back to the original length.
     // channels: planar data, all the same length. Output has the same length as the input.
-    inline std::vector<std::vector<float>> pitchShift (const std::vector<std::vector<float>>& in, double semis)
+    inline std::vector<std::vector<float>> pitchShift (const std::vector<std::vector<float>>& in, double semis,
+                                                       const std::function<bool()>& cancelled = {})
     {
+        if (cancelled && cancelled()) return {};
         if (in.empty()) return in;
         const int ch = (int) in.size(), n = (int) in[0].size();
         if (std::abs (semis) < 1.0e-6 || n < 8192) return in;
@@ -221,6 +224,7 @@ namespace core
         int lastOut = 0;
         for (int k = 1;; ++k)
         {
+            if (cancelled && cancelled()) return {};
             const int outPos = k * Hs;
             const double nominal = k * Ha;
             if (nominal - tol > n || outPos + N > outLen) break;
@@ -249,6 +253,7 @@ namespace core
         std::vector<std::vector<float>> out ((size_t) ch, std::vector<float> ((size_t) n, 0.0f));
         for (int c = 0; c < ch; ++c)
         {
+            if (cancelled && cancelled()) return {};
             const auto& s = st[(size_t) c];
             auto g = [&] (int i) -> float { return (i >= 0 && i < stLen) ? s[(size_t) i] : 0.0f; };
             for (int j = 0; j < n; ++j)

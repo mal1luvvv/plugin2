@@ -9,17 +9,44 @@ void WaveformView::mouseDrag (const juce::MouseEvent& e)
 {
     float b = juce::jlimit (0.f, 1.f, (float) e.x / (float) juce::jmax (1, getWidth()));
     proc.setSelection (juce::jmin (anchor, b), juce::jmax (anchor, b));
-    repaint();
+    invalidateWaveform();
+}
+
+void WaveformView::setPlayhead (float next)
+{
+    const auto pixel = [width = getWidth()] (float value) { return value < 0.f ? -1 : (int) (value * width); };
+    const int oldX = pixel (head), newX = pixel (next);
+    head = next;
+    if (oldX == newX) return;
+    if (oldX >= 0) repaint (oldX - 1, 0, 3, getHeight());
+    if (newX >= 0) repaint (newX - 1, 0, 3, getHeight());
 }
 
 void WaveformView::paint (juce::Graphics& g)
+{
+    if (getWidth() <= 0 || getHeight() <= 0) return;
+    if (background.isNull() || background.getBounds() != getLocalBounds())
+    {
+        background = juce::Image (juce::Image::ARGB, getWidth(), getHeight(), true);
+        juce::Graphics imageGraphics (background);
+        paintBackground (imageGraphics);
+    }
+    g.drawImageAt (background, 0, 0);
+    if (head >= 0.f)
+    {
+        g.setColour (juce::Colours::white);
+        g.drawVerticalLine ((int) (head * getWidth()), 0.f, (float) (getHeight() - 16));
+    }
+}
+
+void WaveformView::paintBackground (juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
     g.setColour (Theme::bg.brighter (0.03f));
     g.fillRoundedRectangle (r, 8.f);
 
     const juce::ScopedLock lk (proc.lock);
-    auto& s = proc.sample;
+    const auto& s = *proc.sample;
     if (s.getNumSamples() == 0)
     {
         g.setColour (Theme::dim); g.setFont (Theme::mono (13.f));
@@ -69,11 +96,6 @@ void WaveformView::paint (juce::Graphics& g)
         g.drawText (juce::String (t / 60) + ":" + juce::String (t % 60).paddedLeft ('0', 2), x + 3, hh + 2, 50, 12, juce::Justification::left);
     }
 
-    if (head >= 0.f)
-    {
-        g.setColour (juce::Colours::white);
-        g.drawVerticalLine ((int) (head * w), 0.f, (float) hh);
-    }
 }
 
 // ------------------------------------------------------------ drag zone
@@ -285,7 +307,7 @@ void BeatSamplerEditor::refresh()
     title.setText (proc.title, juce::dontSendNotification);
     status.setText (proc.status, juce::dontSendNotification);
 
-    double secs = proc.sample.getNumSamples() / juce::jmax (1.0, proc.getRate());
+    double secs = proc.sample->getNumSamples() / juce::jmax (1.0, proc.getRate());
     juce::String bpm = proc.analysis.bpm > 0 ? juce::String (proc.analysis.bpm, 1) + " bpm" : "... bpm";
     info.setText (juce::String ((int) secs / 60) + ":" + juce::String (secs - 60 * ((int) secs / 60), 1).paddedLeft ('0', 4)
                   + " / " + bpm + " / " + proc.formatLabel + " / " + juce::String ((int) proc.slices.size()) + " slices",
@@ -296,12 +318,13 @@ void BeatSamplerEditor::refresh()
     keyLbl.setText (k, juce::dontSendNotification);
     keyLbl.setFont (Theme::mono (semis != 0 ? 14.f : 22.f, true));
     undoBtn.setEnabled (proc.canUndo());
-    wave.repaint();
+    wave.invalidateWaveform();
 }
 
 void BeatSamplerEditor::timerCallback()
 {
-    playBtn.setButtonText (proc.isPlayingNow() ? "||" : ">");
+    const auto text = proc.isPlayingNow() ? "||" : ">";
+    if (playBtn.getButtonText() != text) playBtn.setButtonText (text);
     wave.setPlayhead (proc.playhead);
 }
 

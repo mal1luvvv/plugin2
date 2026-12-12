@@ -16,4 +16,6 @@ Visual Studio 2022 (Desktop C++), CMake, Git -> run build.bat
 - tests/core_tests.cpp: bpm 72..175, key (A minor / C major / D major), slice count, pitch +-12 st
   (frequency, level, length) - run automatically in CI (ctest)
 - error messages in the plugin: missing yt-dlp/ffmpeg, bad link, unreadable file, too short file
-- host sample rate changes -> sample is resampled; project reload -> sample is restored from its path
+- tests/playback_tests.cpp: continuous playback while the UI lock is held, de-clicked playback and loops,
+  sample-accurate MIDI triggers and duration after a host sample-rate change
+- project reload -> sample is restored from its path

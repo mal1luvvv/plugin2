@@ -107,6 +107,9 @@ int main()
         }
         auto same = core::pitchShift ({ s }, 0.0);
         CHECK (same[0] == s, "pitch 0 = untouched");
+        int checks = 0;
+        auto cancelled = core::pitchShift ({ s }, 3.0, [&] { return ++checks > 2; });
+        CHECK (cancelled.empty() && checks == 3, "obsolete pitch render stops mid-work");
     }
 
     std::printf (failures ? "\n%d TEST(S) FAILED\n" : "\nALL TESTS PASSED\n", failures);

@@ -64,13 +64,15 @@ namespace Analyzer
     }
 
     // pitch shift a whole buffer (duration preserved)
-    inline juce::AudioBuffer<float> pitchShifted (const juce::AudioBuffer<float>& b, int semitones)
+    inline juce::AudioBuffer<float> pitchShifted (const juce::AudioBuffer<float>& b, int semitones,
+                                                 const std::function<bool()>& cancelled = {})
     {
         if (semitones == 0 || b.getNumSamples() == 0) { juce::AudioBuffer<float> c; c.makeCopyOf (b); return c; }
         std::vector<std::vector<float>> planar ((size_t) b.getNumChannels());
         for (int c = 0; c < b.getNumChannels(); ++c)
             planar[(size_t) c].assign (b.getReadPointer (c), b.getReadPointer (c) + b.getNumSamples());
-        auto out = core::pitchShift (planar, (double) semitones);
+        auto out = core::pitchShift (planar, (double) semitones, cancelled);
+        if (out.empty()) return {};
         juce::AudioBuffer<float> res (b.getNumChannels(), b.getNumSamples());
         for (int c = 0; c < b.getNumChannels(); ++c)
             std::copy (out[(size_t) c].begin(), out[(size_t) c].end(), res.getWritePointer (c));

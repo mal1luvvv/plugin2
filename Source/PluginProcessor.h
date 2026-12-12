@@ -1,21 +1,25 @@
 #pragma once
 #include <JuceHeader.h>
+#include <array>
 #include <atomic>
+#include <cstdint>
+#include <memory>
 #include "Analyzer.h"
 
 struct HistoryItem { juce::String url, path, title; };
 
 class BeatSamplerProcessor : public juce::AudioProcessor,
                              public juce::ChangeBroadcaster,
-                             private juce::AsyncUpdater,
-                             private juce::AudioProcessorValueTreeState::Listener
+                             private juce::Timer
 {
 public:
-    BeatSamplerProcessor();
+    explicit BeatSamplerProcessor (juce::File libraryDirectory = {});
     ~BeatSamplerProcessor() override;
 
     // --- sample / analysis state (guarded by `lock`) ---
-    juce::AudioBuffer<float> sample;           // stereo at sampleRateOfBuffer
+    using SampleBuffer = juce::AudioBuffer<float>;
+    using SamplePtr = std::shared_ptr<const SampleBuffer>;
+    SamplePtr sample = std::make_shared<const SampleBuffer>();
     AnalysisResult analysis;
     std::vector<int> slices { 0 };
     juce::String title { "no sample loaded" };
@@ -45,7 +49,7 @@ public:
 
     // --- transport ---
     void setPlaying (bool p);
-    bool isPlayingNow() const { return playing; }
+    bool isPlayingNow() const;
     void setLoop (bool l)     { loop = l; }
     std::atomic<float> playhead { -1.f };
 
@@ -89,25 +93,52 @@ private:
     std::pair<int,int> editRange() const;          // caller holds lock
     void afterEdit (bool clearSelection);          // caller holds lock
     void pushUndo();                               // caller holds lock
-    void schedulePitch();                          // message thread
-    void parameterChanged (const juce::String&, float) override { triggerAsyncUpdate(); }
-    void handleAsyncUpdate() override { schedulePitch(); }
+    std::shared_ptr<SampleBuffer> copyForEdit();     // caller holds lock
+    void timerCallback() override;
+    void publishPlayback();                        // caller holds lock
+    void collectPlayback();                        // caller holds lock
 
-    juce::ThreadPool pool { 1 }, pitchPool { 1 };
     juce::CriticalSection histLock;
     juce::AudioFormatManager formats;
-    std::vector<juce::AudioBuffer<float>> undoStack;
+    std::vector<SamplePtr> undoStack;
+    juce::File libraryDirectory;
 
-    // pitched copy of the sample, rendered in the background (duration preserved)
-    juce::AudioBuffer<float> pitched;
-    int pitchedSemis = 0, sampleVersion = 0;
-    bool pitchedValid = false;
-    std::atomic<int> pitchRequestId { 0 };
+    struct PlaybackData
+    {
+        SamplePtr original, shifted;
+        std::vector<int> slices;
+        double rate = 44100.0;
+        int shiftedSemis = 0, version = 0, transportVersion = 0;
+    };
+    // Audio reads one immutable snapshot per block. Ownership stays on the publisher.
+    std::atomic<const PlaybackData*> playback { nullptr };
+    std::atomic<bool> audioReading { false };
+    std::unique_ptr<PlaybackData> currentPlayback;
+    std::vector<std::unique_ptr<PlaybackData>> retiredPlayback;
+
+    SamplePtr pitched;
+    int pitchedSemis = 0, sampleVersion = 0, transportVersion = 0;
+    int requestedPitch = 0, requestedVersion = -1;
+    std::atomic<unsigned> pitchRequestId { 0 };
+    const std::atomic<float>* pitchParam = nullptr;
+    const std::atomic<float>* volumeParam = nullptr;
 
     juce::String currentPath;
-    double sampleRateOfBuffer = 44100.0, hostRate = 44100.0;
-    std::atomic<int> readPos { 0 }, endPos { 0 };
-    std::atomic<bool> playing { false }, loop { false }, sliceMode { false };
+    double sampleRateOfBuffer = 44100.0;
+    std::atomic<double> hostRate { 44100.0 };
+    static constexpr uint64_t noTransportRequest = UINT64_MAX;
+    std::atomic<uint64_t> transportRequest { noTransportRequest };
+    std::atomic<bool> playing { false }, loop { false };
+
+    // Only the audio thread changes voice state while the host is running.
+    double readPos = 0.0;
+    int endPos = 0, audioVersion = -1, audioTransportVersion = -1, audioPitch = 0;
+    bool active = false, sliceMode = false;
+    int rampLength = 1, blendRemaining = 0;
+    std::array<float, 2> lastOutput {}, blendFrom {};
+    juce::SmoothedValue<float> volume;
+
+    juce::ThreadPool pool { 1 }, pitchPool { 1 };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BeatSamplerProcessor)
 };

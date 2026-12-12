@@ -2,6 +2,8 @@ name: Build VST3 (Windows)
 on:
   push:
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: windows-latest
@@ -13,11 +15,12 @@ jobs:
 
       - name: Build and test DSP core
         run: |
-          cmake --build build --config Release --target core_tests
+          cmake --build build --config Release --parallel 2 --target core_tests playback_tests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ctest --test-dir build -C Release --output-on-failure
 
       - name: Build plugin
-        run: cmake --build build --config Release --target BeatSampler_VST3
+        run: cmake --build build --config Release --parallel 2 --target BeatSampler_VST3
 
       - name: Collect
         shell: pwsh
