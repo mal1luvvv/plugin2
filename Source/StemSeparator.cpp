@@ -120,7 +120,7 @@ main()
     juce::StringArray args { python.getFullPathName(), "-c", entry,
         engine.getChildFile ("models").getFullPathName(), log.getFullPathName(), stop.getFullPathName(),
         "--name", "htdemucs", "--device", "cpu",
-        "--jobs", "1", "--shifts", "0", "--float32", "--clip-mode", "none", "--filename", "{stem}.{ext}",
+        "--jobs", "1", "--shifts", "0", "--float32", "--clip-mode", "clamp", "--filename", "{stem}.{ext}",
         "--out", stage.getFullPathName(), "--", input.getFullPathName() };
 
     juce::ChildProcess process;
