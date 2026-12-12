@@ -29,6 +29,7 @@ jobs:
           $vst = Get-ChildItem build -Recurse -Directory -Filter BeatSampler.vst3 | Select-Object -First 1
           if (-not $vst) { throw "BeatSampler.vst3 not found" }
           Copy-Item -Recurse $vst.FullName out/
+          Copy-Item Setup-Stems.ps1,Setup-Stems.cmd out/
           Invoke-WebRequest https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe -OutFile out/yt-dlp.exe
           Get-ChildItem out -Recurse | Select-Object FullName
 
@@ -36,3 +37,13 @@ jobs:
         with:
           name: BeatSampler-VST3-Windows
           path: out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BeatSampler-Validation
+          path: |
+            build/playback_tests_artefacts/Release/playback_tests.exe
+            out/BeatSampler.vst3
+            out/Setup-Stems.ps1
+            out/Setup-Stems.cmd
+          if-no-files-found: error

@@ -46,6 +46,10 @@ public:
 
     // --- export ---
     juce::File renderToFile (bool slicesOnly, int sliceIndex = -1);
+    void separateStems();
+    juce::File getLastStemsFolder();
+    bool stemsInProgress = false;                  // guarded by lock
+    juce::String stemsStatus;                      // guarded by lock
 
     // --- transport ---
     void setPlaying (bool p);
@@ -138,7 +142,9 @@ private:
     std::array<float, 2> lastOutput {}, blendFrom {};
     juce::SmoothedValue<float> volume;
 
-    juce::ThreadPool pool { 1 }, pitchPool { 1 };
+    juce::File lastStemsFolder;
+    std::atomic<bool> stopStems { false };
+    juce::ThreadPool pool { 1 }, pitchPool { 1 }, stemPool { 1 };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BeatSamplerProcessor)
 };

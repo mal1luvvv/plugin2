@@ -65,6 +65,7 @@ private:
     void showHistory();
     void showKeyInfo();
     void showSettings();
+    void showStems();
 
     BeatSamplerProcessor& proc;
     juce::TextEditor urlBox;
@@ -74,9 +75,10 @@ private:
                      fadeInBtn { "fade in" }, fadeOutBtn { "fade out" }, normBtn { "normalize" }, undoBtn { "undo" },
                      exportBtn { "export" }, sliceExportBtn { "export slices" }, folderBtn { "folder" }, sliceBtn { "re-slice" },
                      halfBtn { "-12" }, dblBtn { "+12" }, resetBtn { "0" },
-                     historyBtn { "history" }, keyBtn { "bpm / key" }, settingsBtn { "settings" };
+                     historyBtn { "history" }, keyBtn { "bpm / key" }, settingsBtn { "settings" },
+                     separateBtn { "separate stems" }, stemsBtn { "stems" };
     juce::Slider pitch, sens, vol;
-    juce::Label title, info, status, keyLbl, pitchLbl, sensLbl, volLbl;
+    juce::Label title, info, status, keyLbl, pitchLbl, sensLbl, volLbl, stemStatus;
     WaveformView wave;
     DragZone drag;
     std::unique_ptr<juce::FileChooser> chooser;

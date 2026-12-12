@@ -1,4 +1,5 @@
 #include "../Source/PluginProcessor.h"
+#include "../Source/StemSeparator.h"
 #include <chrono>
 #include <cstdio>
 #include <future>
@@ -16,12 +17,12 @@ void check (bool ok, const char* message)
     if (! ok) ++failures;
 }
 
-bool writeFixture (const juce::File& destination)
+bool writeFixture (const juce::File& destination, float gain = 1.f)
 {
     juce::AudioBuffer<float> signal (2, sampleLength);
     for (int i = 0; i < sampleLength; ++i)
     {
-        const float value = 0.7f * (1.f - 2.f * i / (sampleLength - 1));
+        const float value = gain * 0.7f * (1.f - 2.f * i / (sampleLength - 1));
         signal.setSample (0, i, value);
         signal.setSample (1, i, -value);
     }
@@ -119,6 +120,66 @@ void checkPlayback (BeatSamplerProcessor& plugin)
            && resampled.getMagnitude (convertedLength, 128) < 0.001f && ! plugin.isPlayingNow(),
            "changing host sample rate preserves sample duration and bounds");
 }
+
+void checkStemMixes (const juce::File& directory)
+{
+    constexpr const char* names[] { "vocals.wav", "bass.wav", "drums.wav", "other.wav" };
+    constexpr const char* mixes[] { "instrumental.wav", "without_bass.wav", "without_drums.wav", "without_other.wav" };
+    constexpr float gains[] { 0.1f, 0.2f, 0.3f, 0.4f };
+    bool fixtures = true;
+    for (size_t i = 0; i < std::size (names); ++i)
+        fixtures = writeFixture (directory.getChildFile (names[i]), gains[i]) && fixtures;
+    const bool exported = fixtures && stems::writeAlternateMixes (directory, [] { return false; });
+    check (exported, "write instrumental and three minus-one stereo mixes");
+
+    juce::WavAudioFormat format;
+    for (size_t i = 0; exported && i < std::size (mixes); ++i)
+    {
+        auto stream = directory.getChildFile (mixes[i]).createInputStream();
+        std::unique_ptr<juce::AudioFormatReader> reader (format.createReaderFor (stream.release(), true));
+        juce::AudioBuffer<float> out (2, 1);
+        const auto expected = 0.7f * (1.f - gains[i]);
+        check (reader != nullptr && reader->lengthInSamples == sampleLength && reader->sampleRate == rate
+               && reader->read (&out, 0, 1, 0, true, true)
+               && std::abs (out.getSample (0, 0) - expected) < 0.001f
+               && std::abs (out.getSample (1, 0) + expected) < 0.001f, mixes[i]);
+    }
+    for (const auto* name : names) directory.getChildFile (name).deleteFile();
+    for (const auto* name : mixes) directory.getChildFile (name).deleteFile();
+}
+
+void checkRealSeparation (const juce::File& library)
+{
+    const int frames = (int) (rate * 3);
+    juce::AudioBuffer<float> signal (2, frames);
+    for (int i = 0; i < frames; ++i)
+    {
+        const auto time = i / rate;
+        const auto low = 0.35 * std::sin (2 * core::kPi * 65 * time);
+        const auto high = 0.15 * std::sin (2 * core::kPi * 330 * time);
+        const auto kick = 0.25 * std::exp (-30 * std::fmod (time, 0.5)) * std::sin (2 * core::kPi * 90 * time);
+        signal.setSample (0, i, (float) (low + high + kick));
+        signal.setSample (1, i, (float) (low - high + kick));
+    }
+
+    const auto result = stems::separate (signal, rate, "pipeline verification", library, [] { return false; });
+    std::printf ("Demucs: %s\n", result.status.toRawUTF8());
+    if (! result.directory.isDirectory())
+    {
+        check (false, "real htdemucs run produces eight WAV files");
+        return;
+    }
+    const auto files = result.directory.findChildFiles (juce::File::findFiles, false, "*.wav");
+    check (files.size() == 8, "real htdemucs run produces eight WAV files");
+    juce::WavAudioFormat wav;
+    for (const auto& file : files)
+    {
+        auto stream = file.createInputStream();
+        std::unique_ptr<juce::AudioFormatReader> reader (wav.createReaderFor (stream.release(), true));
+        check (reader != nullptr && reader->numChannels == 2 && reader->lengthInSamples == frames,
+               file.getFileName().toRawUTF8());
+    }
+}
 }
 
 int main()
@@ -140,6 +201,10 @@ int main()
 
     directory.getChildFile ("playback.wav").deleteFile();
     directory.getChildFile ("history.txt").deleteFile();
+    checkStemMixes (directory);
     directory.deleteFile();
+
+    const auto library = juce::SystemStats::getEnvironmentVariable ("BEATSAMPLER_TEST_STEMS_LIBRARY", {});
+    if (library.isNotEmpty()) checkRealSeparation (juce::File (library));
     return failures == 0 ? 0 : 1;
 }

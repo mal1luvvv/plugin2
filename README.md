@@ -19,3 +19,14 @@ Visual Studio 2022 (Desktop C++), CMake, Git -> run build.bat
 - tests/playback_tests.cpp: continuous playback while the UI lock is held, de-clicked playback and loops,
   sample-accurate MIDI triggers and duration after a host sample-rate change
 - project reload -> sample is restored from its path
+
+## Разделение на дорожки
+
+1. Один раз запустите `Setup-Stems.cmd` из распакованного архива. Нужен Python 3.12 x64.
+   Установка скачивает CPU-движок и модель в `Music\BeatSampler\stems-engine`.
+   После установки разделение работает локально.
+2. Загрузите семпл и нажмите **separate stems**. Можно продолжать его слушать, пока идёт расчёт.
+3. Через **stems** загрузите результат в BeatSampler или откройте папку WAV.
+   Модель выделяет вокал, бас, ударные и остальные инструменты вместе.
+   Инструментал складывается из трёх дорожек без вокала. Также доступны миксы без баса,
+   ударных или остальных инструментов. Исходный семпл остаётся на диске.

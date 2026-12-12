@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(BeatSampler VERSION 0.2.1)
+project(BeatSampler VERSION 0.3.0)
 
 include(FetchContent)
 FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 7.0.12 GIT_SHALLOW TRUE)
@@ -24,7 +24,7 @@ juce_add_plugin(BeatSampler
 
 function(configure_sampler target)
     juce_generate_juce_header(${target})
-    target_sources(${target} PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+    target_sources(${target} PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/StemSeparator.cpp)
     target_compile_features(${target} PRIVATE cxx_std_17)
     target_compile_definitions(${target} PUBLIC
         JUCE_WEB_BROWSER=0

@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "StemSeparator.h"
 #include <limits>
 
 static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout()
@@ -27,7 +28,9 @@ BeatSamplerProcessor::BeatSamplerProcessor (juce::File library)
 BeatSamplerProcessor::~BeatSamplerProcessor()
 {
     stopTimer();
+    stopStems.store (true);
     ++pitchRequestId;
+    stemPool.removeAllJobs (true, 3000);
     pool.removeAllJobs (true, 3000);
     pitchPool.removeAllJobs (true, 3000);
 }
@@ -543,6 +546,40 @@ juce::File BeatSamplerProcessor::renderToFile (bool slicesOnly, int sliceIndex)
         writeRange (a, b, lastFile);
     }
     return sliceIndex >= 0 ? lastFile : sliceDir;
+}
+
+void BeatSamplerProcessor::separateStems()
+{
+    SamplePtr source;
+    double rate;
+    juce::String name;
+    {
+        const juce::ScopedLock lk (lock);
+        if (stemsInProgress || sample->getNumSamples() == 0) return;
+        source = sample;
+        rate = sampleRateOfBuffer;
+        name = title;
+        stemsInProgress = true;
+        stemsStatus = "Separating in background...";
+    }
+    sendChangeMessage();
+    stemPool.addJob ([this, source, rate, name]
+    {
+        const auto result = stems::separate (*source, rate, name, workDir(), [this] { return stopStems.load(); });
+        {
+            const juce::ScopedLock lk (lock);
+            stemsInProgress = false;
+            stemsStatus = result.status;
+            if (result.directory != juce::File()) lastStemsFolder = result.directory;
+        }
+        sendChangeMessage();
+    });
+}
+
+juce::File BeatSamplerProcessor::getLastStemsFolder()
+{
+    const juce::ScopedLock lk (lock);
+    return lastStemsFolder;
 }
 
 // ---------------------------------------------------------------- audio

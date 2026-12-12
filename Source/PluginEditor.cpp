@@ -133,7 +133,7 @@ BeatSamplerEditor::BeatSamplerEditor (BeatSamplerProcessor& p)
     : AudioProcessorEditor (&p), proc (p), wave (p), drag (p),
       pitchAtt (p.apvts, "pitch", pitch), sensAtt (p.apvts, "sens", sens), volAtt (p.apvts, "vol", vol)
 {
-    setSize (680, 700);
+    setSize (680, 742);
 
     urlBox.setTextToShowWhenEmpty ("https://www.youtube.com/watch?v=...", Theme::dim);
     urlBox.setFont (Theme::mono (14.f));
@@ -156,7 +156,7 @@ BeatSamplerEditor::BeatSamplerEditor (BeatSamplerProcessor& p)
 
     for (auto* b : { &fetchBtn, &browseBtn, &playBtn, &loopBtn, &trimBtn, &reverseBtn, &fadeInBtn, &fadeOutBtn, &normBtn, &undoBtn,
                      &exportBtn, &sliceExportBtn, &folderBtn, &sliceBtn, &halfBtn, &dblBtn, &resetBtn,
-                     &historyBtn, &keyBtn, &settingsBtn })
+                     &historyBtn, &keyBtn, &settingsBtn, &separateBtn, &stemsBtn })
     {
         b->setColour (juce::TextButton::buttonColourId, Theme::panel2);
         b->setColour (juce::TextButton::buttonOnColourId, Theme::accent);
@@ -192,6 +192,8 @@ BeatSamplerEditor::BeatSamplerEditor (BeatSamplerProcessor& p)
     historyBtn.onClick  = [this] { showHistory(); };
     keyBtn.onClick      = [this] { showKeyInfo(); };
     settingsBtn.onClick = [this] { showSettings(); };
+    separateBtn.onClick = [this] { proc.separateStems(); };
+    stemsBtn.onClick = [this] { showStems(); };
 
     for (auto* s : { &pitch, &sens, &vol })
     {
@@ -211,7 +213,8 @@ BeatSamplerEditor::BeatSamplerEditor (BeatSamplerProcessor& p)
     styleLabel (pitchLbl, 12.f, Theme::dim, false, juce::Justification::centredLeft); pitchLbl.setText ("pitch", juce::dontSendNotification);
     styleLabel (sensLbl,  12.f, Theme::dim, false, juce::Justification::centredLeft); sensLbl.setText ("slice sens", juce::dontSendNotification);
     styleLabel (volLbl,   12.f, Theme::dim, false, juce::Justification::centredLeft); volLbl.setText ("vol", juce::dontSendNotification);
-    for (auto* l : { &title, &info, &status, &keyLbl, &pitchLbl, &sensLbl, &volLbl }) addAndMakeVisible (l);
+    styleLabel (stemStatus, 12.f, Theme::dim, false, juce::Justification::centredLeft);
+    for (auto* l : { &title, &info, &status, &keyLbl, &pitchLbl, &sensLbl, &volLbl, &stemStatus }) addAndMakeVisible (l);
 
     addAndMakeVisible (wave);
     addAndMakeVisible (drag);
@@ -283,6 +286,12 @@ void BeatSamplerEditor::resized()
       folderBtn.setBounds (e2.reduced (2)); }
     r.removeFromTop (8);
 
+    auto stemRow = r.removeFromTop (32);
+    separateBtn.setBounds (stemRow.removeFromLeft (122).reduced (2));
+    stemsBtn.setBounds (stemRow.removeFromLeft (68).reduced (2));
+    stemStatus.setBounds (stemRow.reduced (4, 0));
+    r.removeFromTop (8);
+
     auto pr = r.removeFromTop (28);
     pitchLbl.setBounds (pr.removeFromLeft (80));
     resetBtn.setBounds (pr.removeFromRight (36)); dblBtn.setBounds (pr.removeFromRight (44)); halfBtn.setBounds (pr.removeFromRight (44));
@@ -318,7 +327,36 @@ void BeatSamplerEditor::refresh()
     keyLbl.setText (k, juce::dontSendNotification);
     keyLbl.setFont (Theme::mono (semis != 0 ? 14.f : 22.f, true));
     undoBtn.setEnabled (proc.canUndo());
+    separateBtn.setEnabled (! proc.stemsInProgress && proc.sample->getNumSamples() != 0);
+    stemsBtn.setEnabled (proc.getLastStemsFolder() != juce::File());
+    stemStatus.setText (proc.stemsStatus, juce::dontSendNotification);
     wave.invalidateWaveform();
+}
+
+void BeatSamplerEditor::showStems()
+{
+    const auto directory = proc.getLastStemsFolder();
+    if (! directory.isDirectory()) return;
+    struct Option { const char* label; const char* file; };
+    static constexpr Option options[] {
+        { "Vocal only", "vocals.wav" }, { "Bass only", "bass.wav" },
+        { "Drums only", "drums.wav" }, { "Other instruments only", "other.wav" },
+        { "Instrumental (without vocal)", "instrumental.wav" },
+        { "Without bass", "without_bass.wav" }, { "Without drums", "without_drums.wav" },
+        { "Without other instruments", "without_other.wav" }
+    };
+    juce::PopupMenu menu;
+    for (int i = 0; i < (int) std::size (options); ++i) menu.addItem (i + 1, options[i].label);
+    menu.addSeparator();
+    menu.addItem (100, "Open WAV folder");
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&stemsBtn),
+        [safe = juce::Component::SafePointer<BeatSamplerEditor> (this), directory] (int choice)
+        {
+            if (! safe) return;
+            if (choice == 100) directory.revealToUser();
+            else if (choice > 0 && choice <= (int) std::size (options))
+                safe->proc.importFile (directory.getChildFile (options[choice - 1].file));
+        });
 }
 
 void BeatSamplerEditor::timerCallback()
