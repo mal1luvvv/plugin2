@@ -94,12 +94,32 @@ Result separate (const juce::AudioBuffer<float>& sample, double rate, const juce
     }
     if (cancelled()) return { {}, "Separation cancelled." };
 
-    // Explicit cache directory and two inference threads avoid crowding the DAW.
-    const char* entry = "import sys, torch; torch.hub.set_dir(sys.argv.pop(1)); "
-                        "torch.set_num_threads(2); torch.set_num_interop_threads(1); "
-                        "from demucs.separate import main; main()";
+    // Keep diagnostics on disk because FL Studio launches the engine without a console.
+    const auto log = stage.getChildFile ("engine.log");
+    const auto stop = stage.getChildFile ("stop");
+    constexpr auto entry = R"py(
+import os, sys, threading, time
+from pathlib import Path
+cache, log, stop = sys.argv[1:4]
+del sys.argv[1:4]
+sys.stdout = sys.stderr = open(log, 'w', encoding='utf-8', buffering=1)
+
+def watch_stop():
+    while not Path(stop).exists():
+        time.sleep(0.1)
+    os._exit(130)
+
+threading.Thread(target=watch_stop, daemon=True).start()
+import torch
+torch.hub.set_dir(cache)
+torch.set_num_threads(2)
+torch.set_num_interop_threads(1)
+from demucs.separate import main
+main()
+)py";
     juce::StringArray args { python.getFullPathName(), "-c", entry,
-        engine.getChildFile ("models").getFullPathName(), "--name", "htdemucs", "--device", "cpu",
+        engine.getChildFile ("models").getFullPathName(), log.getFullPathName(), stop.getFullPathName(),
+        "--name", "htdemucs", "--device", "cpu",
         "--jobs", "1", "--shifts", "0", "--float32", "--clip-mode", "none", "--filename", "{stem}.{ext}",
         "--out", stage.getFullPathName(), "--", input.getFullPathName() };
 
@@ -110,12 +130,21 @@ Result separate (const juce::AudioBuffer<float>& sample, double rate, const juce
     {
         if (cancelled() || juce::Time::getMillisecondCounter() - started > 60u * 60u * 1000u)
         {
-            process.kill();
-            process.waitForProcessToFinish (1500);
+            stop.create();
+            if (! process.waitForProcessToFinish (750))
+            {
+                process.kill();
+                process.waitForProcessToFinish (1000);
+            }
             return { {}, cancelled() ? "Separation cancelled." : "Separation timed out." };
         }
     }
-    if (process.getExitCode() != 0) return { {}, "Separation failed. Run Setup-Stems.cmd to check the engine." };
+    if (process.getExitCode() != 0)
+    {
+        const auto details = log.loadFileAsString().trim().fromLastOccurrenceOf ("\n", false, false).trim();
+        return { {}, details.isNotEmpty() ? "Separation failed: " + details.substring (0, 100)
+                                          : "Separation failed. Check Setup-Stems.cmd." };
+    }
     const auto rendered = stage.getChildFile ("htdemucs");
     if (! writeAlternateMixes (rendered, cancelled)) return { {}, "Could not finish the stem WAV files." };
     if (cancelled()) return { {}, "Separation cancelled." };
